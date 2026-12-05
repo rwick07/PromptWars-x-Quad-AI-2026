@@ -2,6 +2,8 @@ import { DEFAULT_DISCLAIMER } from '../validation/analyzeSchema.js';
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_RESPONSE_BYTES = 32_768;
+const MAX_ERROR_MESSAGE_LENGTH = 200;
+const MAX_ERROR_STATUS_LENGTH = 60;
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -73,10 +75,41 @@ function sanitizeUntrustedDelimiter(text) {
   return text.replace(/<\/?UNTRUSTED_MESSAGE>/gi, '[delimiter]');
 }
 
-function buildError(code, message) {
+function buildError(code, message, details = {}) {
   const err = new Error(message);
   err.code = code;
+  if (details.httpStatus !== undefined) err.httpStatus = details.httpStatus;
+  if (details.providerStatus) err.providerStatus = details.providerStatus;
+  if (details.providerMessage) err.providerMessage = details.providerMessage;
   return err;
+}
+
+function sanitizeErrorText(value, maxLength) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength - 1)}…` : cleaned;
+}
+
+async function extractGoogleErrorDetails(response) {
+  const details = { httpStatus: response.status, providerStatus: '', providerMessage: '' };
+  try {
+    const rawText = await response.text();
+    if (!rawText) return details;
+    const parsed = JSON.parse(rawText.slice(0, MAX_RESPONSE_BYTES));
+    const googleError = parsed?.error;
+    if (!googleError || typeof googleError !== 'object') return details;
+
+    details.providerStatus = sanitizeErrorText(googleError.status, MAX_ERROR_STATUS_LENGTH);
+    details.providerMessage = sanitizeErrorText(googleError.message, MAX_ERROR_MESSAGE_LENGTH);
+  } catch {
+    // Non-JSON or unreadable error body; keep only HTTP status.
+  }
+  return details;
 }
 
 function buildRequestBody(safeInput) {
@@ -102,11 +135,12 @@ function buildRequestBody(safeInput) {
 }
 
 async function parseGeminiResponse(response) {
-  if (response.status === 429) {
-    throw buildError('AI_QUOTA_EXCEEDED', 'Gemini quota limit reached.');
-  }
   if (!response.ok) {
-    throw buildError('AI_HTTP_ERROR', `Gemini returned status ${response.status}.`);
+    const details = await extractGoogleErrorDetails(response);
+    if (response.status === 429) {
+      throw buildError('AI_QUOTA_EXCEEDED', 'Gemini quota limit reached.', details);
+    }
+    throw buildError('AI_HTTP_ERROR', `Gemini returned status ${response.status}.`, details);
   }
 
   const rawBody = await response.text();

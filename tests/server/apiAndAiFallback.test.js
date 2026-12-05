@@ -177,26 +177,109 @@ describe('Gemini AI provider and automatic fallback', () => {
     expect(sentBody.contents[0].parts[0].text).toContain('[delimiter]');
   });
 
-  it('falls back to Smart Rules on quota exhaustion (HTTP 429)', async () => {
+  it.each([
+    {
+      httpStatus: 400,
+      expectedCode: 'AI_HTTP_ERROR',
+      googleStatus: 'INVALID_ARGUMENT',
+      googleMessage: 'Invalid schema configuration in request.',
+    },
+    {
+      httpStatus: 403,
+      expectedCode: 'AI_HTTP_ERROR',
+      googleStatus: 'PERMISSION_DENIED',
+      googleMessage: 'API key does not have permission for this model.',
+    },
+    {
+      httpStatus: 404,
+      expectedCode: 'AI_HTTP_ERROR',
+      googleStatus: 'NOT_FOUND',
+      googleMessage: 'models/gemini-3.5-flash-lite is not found for API version v1beta.',
+    },
+    {
+      httpStatus: 429,
+      expectedCode: 'AI_QUOTA_EXCEEDED',
+      googleStatus: 'RESOURCE_EXHAUSTED',
+      googleMessage: 'Quota exceeded for generate_content requests.',
+    },
+    {
+      httpStatus: 503,
+      expectedCode: 'AI_HTTP_ERROR',
+      googleStatus: 'UNAVAILABLE',
+      googleMessage: 'The service is currently unavailable.',
+    },
+  ])(
+    'logs safe diagnostics and falls back to Smart Rules on HTTP $httpStatus',
+    async ({ httpStatus, expectedCode, googleStatus, googleMessage }) => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: httpStatus,
+        text: async () =>
+          JSON.stringify({
+            error: {
+              code: httpStatus,
+              status: googleStatus,
+              message: googleMessage,
+            },
+          }),
+      });
+
+      const warnSpy = vi.fn();
+      const provider = createGeminiProvider({
+        apiKey: 'secret-test-key',
+        model: 'gemini-3.5-flash-lite',
+        timeoutMs: 2000,
+        fetchImpl: mockFetch,
+      });
+      const service = createAnalysisService({ aiProvider: provider, logger: { warn: warnSpy } });
+
+      const userText =
+        'Urgent: share your OTP immediately or your bank account will be frozen today.';
+      const result = await service.analyze(userText);
+
+      expect(result.analysisSource).toBe('Smart Rules');
+      expect(['HIGH', 'CRITICAL']).toContain(result.riskLevel);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+
+      const logLine = warnSpy.mock.calls[0][0];
+      expect(logLine).toContain(expectedCode);
+      expect(logLine).toContain(`http=${httpStatus}`);
+      expect(logLine).toContain(`status=${googleStatus}`);
+      expect(logLine).toContain(googleMessage);
+      expect(logLine).not.toContain('secret-test-key');
+      expect(logLine).not.toContain(userText);
+    }
+  );
+
+  it('truncates long Google error messages to 200 characters and handles non-JSON errors', async () => {
+    const longMsg = 'X'.repeat(260);
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
-      status: 429,
-      text: async () => 'quota exceeded',
+      status: 400,
+      text: async () =>
+        JSON.stringify({
+          error: {
+            status: 'INVALID_ARGUMENT',
+            message: `${longMsg}\nAIzaSyFakeKey123456789012345`,
+          },
+        }),
     });
 
+    const warnSpy = vi.fn();
     const provider = createGeminiProvider({
       apiKey: 'test-key',
       model: 'gemini-3.5-flash-lite',
       timeoutMs: 2000,
       fetchImpl: mockFetch,
     });
-    const service = createAnalysisService({ aiProvider: provider, logger: { warn: vi.fn() } });
+    const service = createAnalysisService({ aiProvider: provider, logger: { warn: warnSpy } });
+    await service.analyze('Share OTP now.');
 
-    const result = await service.analyze(
-      'Urgent: share your OTP immediately or your bank account will be frozen today.'
-    );
-    expect(result.analysisSource).toBe('Smart Rules');
-    expect(['HIGH', 'CRITICAL']).toContain(result.riskLevel);
+    const logLine = warnSpy.mock.calls[0][0];
+    const match = logLine.match(/message="([^"]*)"/);
+    expect(match).not.toBeNull();
+    expect(match[1].length).toBeLessThanOrEqual(200);
+    expect(logLine).not.toContain('AIzaSyFakeKey');
   });
 
   it('falls back to Smart Rules on timeout or invalid AI schema', async () => {
