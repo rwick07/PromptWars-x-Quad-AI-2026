@@ -104,9 +104,12 @@ export function ScamInputForm({
       <div className="privacy-notice" aria-label="Privacy and safety notice">
         <LockIcon className="privacy-icon" />
         <p>
-          <strong>Privacy notice:</strong> Your text is checked in memory and never saved or stored.
-          Automated checks cannot guarantee whether a message is genuine or fraudulent—always verify
-          through official channels.
+          <strong>Privacy notice:</strong> PauseCheck checks your text in memory and does not save
+          or store submitted messages. When optional Gemini AI is enabled, submitted text is sent to
+          Google’s Gemini API for analysis—under Google’s free API tier, Google may use submitted
+          content to improve its products. Never enter real OTPs, PINs, passwords, complete card or
+          account numbers, or other sensitive details. Automated checks cannot prove whether a
+          message is genuine or fraudulent—always verify through official channels.
         </p>
       </div>
     </section>

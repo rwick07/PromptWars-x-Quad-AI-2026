@@ -17,6 +17,7 @@ describe('PauseCheck UI user journey, security, and accessibility', () => {
       screen.getByRole('heading', { level: 1, name: /think it’s urgent\? pause before you act\./i })
     ).toBeInTheDocument();
     expect(screen.getByText(/privacy notice:/i)).toBeInTheDocument();
+    expect(screen.getByText(/free api tier/i)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: /if you are on a suspicious call right now/i })
     ).toBeInTheDocument();

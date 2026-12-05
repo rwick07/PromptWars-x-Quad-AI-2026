@@ -5,8 +5,8 @@ dotenv.config({ quiet: true });
 const DEFAULT_PORT = 3001;
 const DEFAULT_RATE_WINDOW_MS = 60_000;
 const DEFAULT_RATE_MAX = 30;
-const DEFAULT_GEMINI_TIMEOUT_MS = 6_000;
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_TIMEOUT_MS = 8_000;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 function parsePositiveInt(rawValue, fallback) {
   const parsed = Number.parseInt(rawValue ?? '', 10);

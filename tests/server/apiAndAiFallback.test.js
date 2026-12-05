@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/src/app.js';
+import { loadConfig } from '../../server/src/config/env.js';
 import { createGeminiProvider } from '../../server/src/providers/geminiProvider.js';
 import { createAnalysisService } from '../../server/src/services/analysisService.js';
 
@@ -13,7 +14,7 @@ function makeTestConfig(overrides = {}) {
     rateLimitWindowMs: 60_000,
     rateLimitMax: 30,
     geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash',
+    geminiModel: 'gemini-3.5-flash-lite',
     geminiTimeoutMs: 2000,
     ...overrides,
   };
@@ -156,7 +157,7 @@ describe('Gemini AI provider and automatic fallback', () => {
 
     const provider = createGeminiProvider({
       apiKey: 'test-key-never-exposed',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       timeoutMs: 2000,
       fetchImpl: mockFetch,
     });
@@ -185,7 +186,7 @@ describe('Gemini AI provider and automatic fallback', () => {
 
     const provider = createGeminiProvider({
       apiKey: 'test-key',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       timeoutMs: 2000,
       fetchImpl: mockFetch,
     });
@@ -204,7 +205,7 @@ describe('Gemini AI provider and automatic fallback', () => {
 
     const timeoutProvider = createGeminiProvider({
       apiKey: 'test-key',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       timeoutMs: 50,
       fetchImpl: vi.fn().mockRejectedValue(abortError),
     });
@@ -230,5 +231,12 @@ describe('Gemini AI provider and automatic fallback', () => {
     const schemaResult = await schemaService.analyze('Share OTP to unblock account now.');
     expect(schemaResult.analysisSource).toBe('Smart Rules');
     expect(schemaResult.recommendedActions.length).toBeGreaterThan(0);
+  });
+
+  it('defaults Gemini config to gemini-3.5-flash-lite and 8000 ms timeout', () => {
+    const cfg = loadConfig({});
+    expect(cfg.geminiModel).toBe('gemini-3.5-flash-lite');
+    expect(cfg.geminiTimeoutMs).toBe(8000);
+    expect(cfg.geminiTimeoutMs).toBeLessThan(12000);
   });
 });

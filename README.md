@@ -38,10 +38,16 @@ PauseCheck is intentionally calm, uncluttered, and written in plain English so s
    - Applies **legitimate-context dampeners** and exclusion rules (e.g., genuine bank OTP messages saying _"NEVER share this OTP with anyone, including bank officials"_) to reduce false positives.
    - Maps scores to four risk bands: `LOW` (`0–24`), `MEDIUM` (`25–49`), `HIGH` (`50–74`), and `CRITICAL` (`75–100`).
 2. **Optional Server-Side Gemini Integration (`AI`)**:
-   - Reads `GEMINI_API_KEY` only from backend environment variables (`x-goog-api-key` header, never exposed to browser code or URLs).
+   - Reads `GEMINI_API_KEY` only from backend environment variables (`x-goog-api-key` header, never exposed to browser code or URLs), defaulting to `gemini-3.5-flash-lite`.
    - Wraps untrusted user text in `<UNTRUSTED_MESSAGE>` delimiters with delimiter sanitization and explicit system instructions against prompt injection.
-   - Requests strict structured JSON (`responseSchema`), enforces a configurable timeout (`GEMINI_TIMEOUT_MS`), and validates every AI response with `validateAnalysisResult`.
+   - Requests strict structured JSON (`responseSchema`), enforces an `8000 ms` default timeout (`GEMINI_TIMEOUT_MS`, kept below the frontend's `12000 ms` request timeout), and validates every AI response with `validateAnalysisResult`.
    - Automatically falls back to `Smart Rules` on missing key, timeout, HTTP 429 quota error, network failure, or invalid schema—preserving the exact same API contract and labeling results honestly.
+
+## Privacy & Data Handling
+
+- PauseCheck does not persist, store, or log user-submitted messages.
+- When Gemini AI is enabled via `GEMINI_API_KEY`, submitted text is sent server-side to Google's Gemini API for analysis. Under Google's free API tier, submitted content may be used by Google to improve its products.
+- Users should never enter real OTPs, PINs, passwords, complete card or account numbers, or other sensitive personal details.
 
 ## Mapping to Evaluation Criteria
 
@@ -49,19 +55,19 @@ PauseCheck is intentionally calm, uncluttered, and written in plain English so s
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Code Quality**      | Modular separation across routes, validation, services, engine, and UI; ESLint enforces cyclomatic complexity `<= 12` and nesting depth `<= 4`; Prettier formatting across all workspaces.                                                                                                                                                                                                         |
 | **Security**          | Helmet with strict CSP (`default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `frame-ancestors 'none'`), `16kb` JSON limit, `/api/analyze` rate limiting, strict input/output schema validation, CORS restriction, prompt-injection delimiting, zero message logging/persistence, plain-text React JSX rendering (no `dangerouslySetInnerHTML`), `npm audit` clean (`0 vulnerabilities`). |
-| **Efficiency**        | Zero bloated runtime libraries; native `fetch` on backend; inline SVG icons; lazy-loaded `ResultsView` chunk (`4.45 kB` / `1.63 kB` gzip); total client JS entry `240.66 kB` (`75.41 kB` gzip) and CSS `12.40 kB` (`3.01 kB` gzip); duplicate request guard; request timeouts.                                                                                                                     |
-| **Testing**           | 38 automated tests across 4 Vitest suites (`deterministicAnalyzer`, `validation`, `apiAndAiFallback`, and `App` UI/accessibility) covering individual signals, synergies, legitimate alerts, input bounds, malformed JSON, rate limits, AI success/quota/timeout/schema fallback, XSS-safe rendering, and `axe-core` scans.                                                                        |
+| **Efficiency**        | Zero bloated runtime libraries; native `fetch` on backend; inline SVG icons; lazy-loaded `ResultsView` chunk (`4.45 kB` / `1.63 kB` gzip); total client JS entry `240.97 kB` (`75.53 kB` gzip) and CSS `12.40 kB` (`3.01 kB` gzip); duplicate request guard; request timeouts.                                                                                                                     |
+| **Testing**           | 39 automated tests across 4 Vitest suites (`deterministicAnalyzer`, `validation`, `apiAndAiFallback`, and `App` UI/accessibility) covering individual signals, synergies, legitimate alerts, input bounds, malformed JSON, rate limits, AI success/quota/timeout/schema fallback, XSS-safe rendering, and `axe-core` scans.                                                                        |
 | **Accessibility**     | Semantic landmarks (`header`, `main`, `aside`, `footer`), skip-to-content link, visible `:focus-visible` outlines, accessible labels & `role="alert"` validation, `aria-live="polite"` status updates, risk communicated via text + icons + colour, `prefers-reduced-motion` support, mobile-first layout, and `axe-core` verification.                                                            |
 | **Problem Alignment** | Built specifically for HOOK-stage scams with Indian & global scenarios (digital arrest/CBI, bank KYC, courier/customs, family new-number, legitimate bank OTP), immediate non-panic guidance, `cybercrime.gov.in` & helpline `1930` details, and honest automated-analysis disclaimers.                                                                                                            |
 
 ## Verification & Observed Results
 
 - **Linting (`npm run lint`)**: Passed with 0 errors and 0 warnings (`eslint .`).
-- **Tests & Coverage (`npm run test:coverage`)**: 4 test files passed, **38 / 38 tests passed**.
+- **Tests & Coverage (`npm run test:coverage`)**: 4 test files passed, **39 / 39 tests passed**.
   - `server/src/engine/`: 98.01% statements, 92.85% branches, 95.23% functions, 98.9% lines.
   - `server/src/validation/analyzeSchema.js`: 100% statements, 100% branches, 100% functions, 100% lines.
   - `server/src/services/analysisService.js`: 92.85% statements, 84.61% branches, 100% functions.
-- **Production Build (`npm run build`)**: Built in `570ms` (`dist/index.html` `0.70 kB`, `dist/assets/index-*.css` `12.40 kB`, `dist/assets/ResultsView-*.js` `4.45 kB`, `dist/assets/index-*.js` `240.66 kB`).
+- **Production Build (`npm run build`)**: Built in `650ms` (`dist/index.html` `0.70 kB`, `dist/assets/index-*.css` `12.40 kB`, `dist/assets/ResultsView-*.js` `4.45 kB`, `dist/assets/index-*.js` `240.97 kB`).
 - **Security Audit (`npm audit`)**: `0 vulnerabilities` across 465 audited packages.
 
 ## Local Setup & Commands
@@ -107,8 +113,8 @@ npm audit
 - `RATE_LIMIT_WINDOW_MS` (default `60000`)
 - `RATE_LIMIT_MAX` (default `30`)
 - `GEMINI_API_KEY` (optional, server-side only; omitted uses `Smart Rules`)
-- `GEMINI_MODEL` (default `gemini-2.5-flash`)
-- `GEMINI_TIMEOUT_MS` (default `6000`)
+- `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
+- `GEMINI_TIMEOUT_MS` (default `8000`, kept below the frontend's `12000 ms` request timeout)
 
 ## Known Limitations
 
