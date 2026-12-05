@@ -1,5 +1,7 @@
 # PauseCheck — Stop. Verify. Then act.
 
+**Live Application:** [https://promptwars-x-quad-ai-2026.onrender.com/](https://promptwars-x-quad-ai-2026.onrender.com/)
+
 PauseCheck is an AI-powered scam urgency and impersonation intervention assistant built to help elderly users, first-time smartphone users, students, job seekers, and non-technical people spot manipulative **HOOK-stage** scam tactics before sending money or sharing sensitive codes.
 
 ## Problem & Target Users
@@ -18,7 +20,7 @@ PauseCheck is intentionally calm, uncluttered, and written in plain English so s
 ## Architecture & Technology
 
 - **Frontend**: React 19 + Vite (JavaScript), responsive mobile-first CSS, lazy-loaded `ResultsView` chunk, zero external font/icon dependencies.
-- **Backend**: Node.js + Express (`server/src/app.js` composition root), serving `/api/health`, `/api/analyze`, and the built Vite bundle (`client/dist`) as a single deployable web application.
+- **Backend**: Node.js + Express (`server/src/app.js` composition root, configured with `app.set('trust proxy', 1)` for Render's single reverse-proxy hop), serving `/api/health`, `/api/analyze`, and the built Vite bundle (`client/dist`) as a single deployable web application.
 - **Directory Structure**:
   - `server/src/config/env.js` — environment configuration loader (server-side secrets only).
   - `server/src/validation/analyzeSchema.js` — request payload and analysis output schema validators.
@@ -41,7 +43,7 @@ PauseCheck is intentionally calm, uncluttered, and written in plain English so s
    - Reads `GEMINI_API_KEY` only from backend environment variables (`x-goog-api-key` header, never exposed to browser code or URLs), defaulting to `gemini-3.5-flash-lite`.
    - Wraps untrusted user text in `<UNTRUSTED_MESSAGE>` delimiters with delimiter sanitization and explicit system instructions against prompt injection.
    - Requests strict structured JSON (`responseSchema`), enforces an `8000 ms` default timeout (`GEMINI_TIMEOUT_MS`, kept below the frontend's `12000 ms` request timeout), and validates every AI response with `validateAnalysisResult`.
-   - Automatically falls back to `Smart Rules` on missing key, timeout, HTTP 429 quota error, network failure, or invalid schema—preserving the exact same API contract and labeling results honestly.
+   - Automatically falls back to `Smart Rules` on missing key, timeout, HTTP errors (`400`, `403`, `404`, `429`, `503`), network failure, or invalid schema—logging only safe HTTP status/error codes and sanitized messages without exposing keys or submitted user text, while preserving the exact same API contract and honest source labeling.
 
 ## Privacy & Data Handling
 
@@ -56,19 +58,17 @@ PauseCheck is intentionally calm, uncluttered, and written in plain English so s
 | **Code Quality**      | Modular separation across routes, validation, services, engine, and UI; ESLint enforces cyclomatic complexity `<= 12` and nesting depth `<= 4`; Prettier formatting across all workspaces.                                                                                                                                                                                                         |
 | **Security**          | Helmet with strict CSP (`default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `frame-ancestors 'none'`), `16kb` JSON limit, `/api/analyze` rate limiting, strict input/output schema validation, CORS restriction, prompt-injection delimiting, zero message logging/persistence, plain-text React JSX rendering (no `dangerouslySetInnerHTML`), `npm audit` clean (`0 vulnerabilities`). |
 | **Efficiency**        | Zero bloated runtime libraries; native `fetch` on backend; inline SVG icons; lazy-loaded `ResultsView` chunk (`4.45 kB` / `1.63 kB` gzip); total client JS entry `240.97 kB` (`75.53 kB` gzip) and CSS `12.40 kB` (`3.01 kB` gzip); duplicate request guard; request timeouts.                                                                                                                     |
-| **Testing**           | 39 automated tests across 4 Vitest suites (`deterministicAnalyzer`, `validation`, `apiAndAiFallback`, and `App` UI/accessibility) covering individual signals, synergies, legitimate alerts, input bounds, malformed JSON, rate limits, AI success/quota/timeout/schema fallback, XSS-safe rendering, and `axe-core` scans.                                                                        |
+| **Testing**           | 44 automated tests across 4 Vitest suites (`deterministicAnalyzer`, `validation`, `apiAndAiFallback`, and `App` UI/accessibility) covering individual signals, synergies, legitimate alerts, input bounds, malformed JSON, CORS, rate limits, AI success, HTTP `400`/`403`/`404`/`429`/`503` diagnostics, timeout/schema fallback, XSS-safe rendering, and `axe-core` scans.                       |
 | **Accessibility**     | Semantic landmarks (`header`, `main`, `aside`, `footer`), skip-to-content link, visible `:focus-visible` outlines, accessible labels & `role="alert"` validation, `aria-live="polite"` status updates, risk communicated via text + icons + colour, `prefers-reduced-motion` support, mobile-first layout, and `axe-core` verification.                                                            |
 | **Problem Alignment** | Built specifically for HOOK-stage scams with Indian & global scenarios (digital arrest/CBI, bank KYC, courier/customs, family new-number, legitimate bank OTP), immediate non-panic guidance, `cybercrime.gov.in` & helpline `1930` details, and honest automated-analysis disclaimers.                                                                                                            |
 
 ## Verification & Observed Results
 
 - **Linting (`npm run lint`)**: Passed with 0 errors and 0 warnings (`eslint .`).
-- **Tests & Coverage (`npm run test:coverage`)**: 4 test files passed, **39 / 39 tests passed**.
-  - `server/src/engine/`: 98.01% statements, 92.85% branches, 95.23% functions, 98.9% lines.
-  - `server/src/validation/analyzeSchema.js`: 100% statements, 100% branches, 100% functions, 100% lines.
-  - `server/src/services/analysisService.js`: 92.85% statements, 84.61% branches, 100% functions.
-- **Production Build (`npm run build`)**: Built in `650ms` (`dist/index.html` `0.70 kB`, `dist/assets/index-*.css` `12.40 kB`, `dist/assets/ResultsView-*.js` `4.45 kB`, `dist/assets/index-*.js` `240.97 kB`).
-- **Security Audit (`npm audit`)**: `0 vulnerabilities` across 465 audited packages.
+- **Formatting (`npm run format:check`)**: Passed (`prettier --check .`).
+- **Tests (`npm test`)**: 4 test files passed, **44 / 44 tests passed** (`validation.test.js`: 7, `deterministicAnalyzer.test.js`: 18, `apiAndAiFallback.test.js`: 15, `App.test.jsx`: 4).
+- **Production Build (`npm run build`)**: Built in `658ms` (`dist/index.html` `0.70 kB`, `dist/assets/index-*.css` `12.40 kB`, `dist/assets/ResultsView-*.js` `4.45 kB`, `dist/assets/index-*.js` `240.97 kB`).
+- **Security Audit (`npm audit`)**: `0 vulnerabilities` across 465 audited packages (verified prior to the final logging/docs updates; no runtime dependencies were added afterward).
 
 ## Local Setup & Commands
 
@@ -107,14 +107,28 @@ npm audit
 
 ### Environment Variables (`.env.example`)
 
-- `PORT` (default `3001`)
+- `PORT` (default `3001`; Render sets this automatically in production)
 - `NODE_ENV` (`development` or `production`)
-- `CORS_ORIGIN` (comma-separated allowed origins, default `http://localhost:5173`)
+- `CORS_ORIGIN` (comma-separated allowed origins, default `http://localhost:5173`; set to your deployment URL such as `https://promptwars-x-quad-ai-2026.onrender.com` if needed)
 - `RATE_LIMIT_WINDOW_MS` (default `60000`)
 - `RATE_LIMIT_MAX` (default `30`)
 - `GEMINI_API_KEY` (optional, server-side only; omitted uses `Smart Rules`)
 - `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
 - `GEMINI_TIMEOUT_MS` (default `8000`, kept below the frontend's `12000 ms` request timeout)
+
+## Render Deployment
+
+PauseCheck deploys as a single Node.js Web Service on Render (Express serves both `/api/*` and the built `client/dist` frontend):
+
+- **Build Command**: `npm install && npm run build`
+- **Start Command**: `npm start`
+- **Environment Variables**:
+  - `NODE_ENV=production`
+  - `CORS_ORIGIN=https://promptwars-x-quad-ai-2026.onrender.com`
+  - Optional AI mode: `GEMINI_API_KEY` (your server-side key), `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_TIMEOUT_MS=8000`
+- **Reverse Proxy**: Express sets `app.set('trust proxy', 1)` so `express-rate-limit` accurately handles Render's `X-Forwarded-For` header.
+
+Live deployment: [https://promptwars-x-quad-ai-2026.onrender.com/](https://promptwars-x-quad-ai-2026.onrender.com/)
 
 ## Known Limitations
 
